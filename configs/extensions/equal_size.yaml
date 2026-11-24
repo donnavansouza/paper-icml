@@ -1,0 +1,80 @@
+seed: 20261117
+contrasts:
+- - JL-OUT
+  - ATP
+- - JL-OUT
+  - LL-OUT
+fractions:
+- 0.5
+- 1.0
+min_active: 2
+reproduction_tolerance: 1.0e-06
+decomposition_report: analysis/decomposition/report.json
+holm_alpha: 0.05
+margin_alpha: 0.025
+tost_alpha: 0.05
+family:
+- parent: gemma3_12b_it_r1r3
+  cell: 12/concept
+  contrast: JL-OUT - ATP
+  fraction: 1.0
+  quantity: F
+- parent: gemma3_12b_pt_r1r3
+  cell: 12/concept
+  contrast: JL-OUT - ATP
+  fraction: 1.0
+  quantity: F
+- parent: llama3_1_8b_r1r3
+  cell: 8/concept
+  contrast: JL-OUT - ATP
+  fraction: 1.0
+  quantity: F
+- parent: gemma3_12b_it_r1r3
+  cell: 12/concept
+  contrast: JL-OUT - ATP
+  fraction: 1.0
+  quantity: N
+- parent: gemma3_12b_pt_r1r3
+  cell: 12/concept
+  contrast: JL-OUT - ATP
+  fraction: 1.0
+  quantity: N
+- parent: llama3_1_8b_r1r3
+  cell: 8/concept
+  contrast: JL-OUT - ATP
+  fraction: 1.0
+  quantity: N
+parents:
+  gemma3_12b_it:
+  - key: gemma3_12b_it_r1r3
+    frozen: runs/selection-gemma-it-dev/frozen_protocol.json
+    dev_run: runs/selection-gemma-it-dev
+    test_run: runs/selection-gemma-it-test
+    decomposition_key: gemma3_12b_it_r1r3
+  - key: gemma3_12b_it_r5r6
+    frozen: runs/selection-new-tasks-gemma-it-dev/frozen_protocol.json
+    dev_run: runs/selection-new-tasks-gemma-it-dev
+    test_run: runs/selection-new-tasks-gemma-it-test
+    decomposition_key: gemma3_12b_it_r5r6
+  gemma3_12b_pt:
+  - key: gemma3_12b_pt_r1r3
+    frozen: runs/selection-gemma-base-dev/frozen_protocol.json
+    dev_run: runs/selection-gemma-base-dev
+    test_run: runs/selection-gemma-base-test
+    decomposition_key: gemma3_12b_pt_r1r3
+  - key: gemma3_12b_pt_r5r6
+    frozen: runs/selection-new-tasks-gemma-base-dev/frozen_protocol.json
+    dev_run: runs/selection-new-tasks-gemma-base-dev
+    test_run: runs/selection-new-tasks-gemma-base-test
+    decomposition_key: gemma3_12b_pt_r5r6
+  llama3_1_8b:
+  - key: llama3_1_8b_r1r3
+    frozen: runs/selection-llama-dev/frozen_protocol.json
+    dev_run: runs/selection-llama-dev
+    test_run: runs/selection-llama-test
+    decomposition_key: llama3_1_8b_r1r3
+  - key: llama3_1_8b_r5
+    frozen: runs/selection-new-tasks-llama-dev/frozen_protocol.json
+    dev_run: runs/selection-new-tasks-llama-dev
+    test_run: runs/selection-new-tasks-llama-test
+    decomposition_key: llama3_1_8b_r5

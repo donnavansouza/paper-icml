@@ -1,0 +1,109 @@
+seed: 20261122
+signal: MID
+ig_steps: 1
+atp_parity_max_abs_m1: 0.1
+max_parity_exclusion_share: 0.01
+location_agreement_max: 0.01
+compare_selectors:
+- NORM
+- LL-OUT
+- JL-OUT
+- ATP
+- PATCH
+- ORACLE
+toolkits:
+  one_gradient:
+    base:
+    - NORM
+    - ATP
+    - MID
+    with_jl:
+    - NORM
+    - ATP
+    - MID
+    - JL-OUT
+  no_gradient:
+    base:
+    - NORM
+    - LL-OUT
+    with_jl:
+    - NORM
+    - LL-OUT
+    - JL-OUT
+family:
+  contrasts:
+  - - MID
+    - ATP
+  - - MID
+    - JL-OUT
+  - - IG
+    - MID
+secondary_F:
+- - MID
+  - ATP
+- - MID
+  - JL-OUT
+- - IG
+  - MID
+- - IG
+  - ATP
+- - MID
+  - NORM
+secondary_M1:
+- - MID
+  - ATP
+- - MID
+  - JL-OUT
+no_gradient_F:
+- - JL-OUT
+  - NORM
+- - JL-OUT
+  - LL-OUT
+seen_cells:
+  gemma3_12b_it_r1r3: 12/concept
+  gemma3_12b_pt_r1r3: 12/concept
+  llama3_1_8b_r1r3: 8/concept
+holm_alpha: 0.05
+margin_alpha: 0.025
+tost_alpha: 0.05
+ig_results:
+  gemma3_12b_it:
+    dev: runs/integrated-gradients-dev-gemma-it/results.zip
+    test: runs/integrated-gradients-test-gemma-it/results.zip
+  gemma3_12b_pt:
+    dev: runs/integrated-gradients-dev-gemma-base/results.zip
+    test: runs/integrated-gradients-test-gemma-base/results.zip
+  llama3_1_8b:
+    dev: runs/integrated-gradients-dev-llama/results.zip
+    test: runs/integrated-gradients-test-llama/results.zip
+location_results:
+  dev: runs/gradient-location-dev/results.zip
+  test: runs/gradient-location-test/results.zip
+parents:
+  gemma3_12b_it:
+  - key: gemma3_12b_it_r1r3
+    frozen: runs/selection-gemma-it-dev/frozen_protocol.json
+    dev_run: runs/selection-gemma-it-dev
+    test_run: runs/selection-gemma-it-test
+  - key: gemma3_12b_it_r5r6
+    frozen: runs/selection-new-tasks-gemma-it-dev/frozen_protocol.json
+    dev_run: runs/selection-new-tasks-gemma-it-dev
+    test_run: runs/selection-new-tasks-gemma-it-test
+  gemma3_12b_pt:
+  - key: gemma3_12b_pt_r1r3
+    frozen: runs/selection-gemma-base-dev/frozen_protocol.json
+    dev_run: runs/selection-gemma-base-dev
+    test_run: runs/selection-gemma-base-test
+  - key: gemma3_12b_pt_r5r6
+    frozen: runs/selection-new-tasks-gemma-base-dev/frozen_protocol.json
+    dev_run: runs/selection-new-tasks-gemma-base-dev
+    test_run: runs/selection-new-tasks-gemma-base-test
+  llama3_1_8b:
+  - key: llama3_1_8b_r1r3
+    frozen: runs/selection-llama-dev/frozen_protocol.json
+    dev_run: runs/selection-llama-dev
+    test_run: runs/selection-llama-test
+  - key: llama3_1_8b_r5
+    frozen: runs/selection-new-tasks-llama-dev/frozen_protocol.json
+    dev_run: runs/selection-new-tasks-llama-dev
+    test_run: runs/selection-new-tasks-llama-test

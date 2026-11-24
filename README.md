@@ -1,6 +1,6 @@
 # Does the Jacobian Lens Help Choose Which SAE Features to Edit?
 
-Code, configurations and data splits for the paper. The package `saeselect` is a controlled causal benchmark of signals for choosing which sparse-autoencoder (SAE) features to edit: the Jacobian lens (J-lens), its logit-lens twin, attribution patching (ATP) and simple association, compared by depth and edit site on concept-transfer tasks in Gemma 3 12B (instruction-tuned and base) and Llama 3.1 8B.
+Code, configurations and data splits for the paper. The package `saeselect` is a controlled causal benchmark of signals for choosing which sparse-autoencoder (SAE) features to edit: the Jacobian lens (J-lens), its logit-lens twin, attribution patching (ATP), integrated gradients (IG), the midpoint gradient and simple association, compared by depth and edit site on concept-transfer tasks in Gemma 3 12B (instruction-tuned and base) and Llama 3.1 8B.
 
 ## Install
 
@@ -66,6 +66,16 @@ Commands take the form `python -m saeselect <command> --config <file> --out <dir
 
 5. Extensions on a finished selection run, each with a development and a test phase: `jacobian-controls` (`configs/extensions/jacobian_variants.yaml` and `jacobian_controls.yaml`), `greedy-reference`, `joint-selection` and `generate`.
 
+   Gradient signals and edit policies, in this order, since each reads the stored results of the one before:
+
+   | Command | Config | Content |
+   |---|---|---|
+   | `equal-size` | `extensions/equal_size.yaml` | ATP against the J-lens with both sets scaled to the same norm (one run for all checkpoints) |
+   | `integrated-gradients` | `extensions/integrated_gradients.yaml` | IG as a selection signal at every cell, per checkpoint (`--model`) |
+   | `gradient-location` | `extensions/gradient_location.yaml` | Where on the path the gradient is taken, at the shallowest concept cells |
+   | `midpoint` | `extensions/midpoint.yaml` | The midpoint gradient at every cell, per checkpoint |
+   | `portable-edit` | `extensions/portable_edit.yaml` | Features and coefficients both from the support prompts, per checkpoint |
+
 6. Analyses of the stored test runs (CPU):
 
    ```bash
@@ -79,7 +89,7 @@ Commands take the form `python -m saeselect <command> --config <file> --out <dir
    | `additivity` | `analysis/additivity.yaml` | Ceilings, superadditivity, off-target ratio |
    | `decomposition` | `analysis/decomposition.yaml` | Recovery split into singleton utility and remainder |
    | `matched-size` | `analysis/matched_size.yaml` | ATP against the J-lens at matched edit size |
-   | `figures` | `analysis/figures.yaml` | The paper's figures |
+   | `figures` | `analysis/figures.yaml`, `analysis/figures_gradients.yaml` | The paper's figures |
 
 Run `python -m saeselect --help` for every command and option.
 

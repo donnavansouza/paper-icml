@@ -1,0 +1,16 @@
+seed: 20261119
+holm_alpha: 0.05
+models: {}
+figures:
+  ig:
+    sesoi: 0.05
+    reports:
+      Gemma-IT: runs/integrated-gradients-test-gemma-it/report.json
+      Gemma base: runs/integrated-gradients-test-gemma-base/report.json
+      Llama: runs/integrated-gradients-test-llama/report.json
+  profile:
+    report: runs/gradient-location-test/report.json
+    runs:
+      gemma3_12b_it_r1r3: Gemma-IT, 12/concept
+      gemma3_12b_pt_r1r3: Gemma base, 12/concept
+      llama3_1_8b_r1r3: Llama, 8/concept

@@ -34,6 +34,11 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "additivity": ("saeselect.analysis.additivity", "run"),
     "decomposition": ("saeselect.analysis.decomposition", "run"),
     "matched-size": ("saeselect.analysis.matched_size", "run"),
+    "equal-size": ("saeselect.stages.equal_size", "run"),
+    "integrated-gradients": ("saeselect.stages.integrated_gradients", "run"),
+    "gradient-location": ("saeselect.stages.gradient_location", "run"),
+    "midpoint": ("saeselect.stages.midpoint", "run"),
+    "portable-edit": ("saeselect.stages.portable_edit", "run"),
     "figures": ("saeselect.analysis.figures", "run"),
 }
 

@@ -157,3 +157,37 @@ def test_command_refuses_an_unknown_figure_or_model(tmp_path):
         lines: list[str] = []
         code = execute("figures", {"config": str(cfg), "out": str(tmp_path / "runs" / cfg.stem)}, F.run, printer=lines.append, repo_root=REPO)
         assert code != 0 and lines[-1].startswith("STATUS=ERROR")
+
+
+def _ig_report(parents=("x_r1r3", "x_r5r6")) -> dict:
+    fam = {}
+    for p, k in zip(parents, (32, 8)):
+        for name, v in (("IG - ATP", 0.2), ("IG - JL-OUT", 0.1), ("toolkit with JL-OUT - without", 0.0)):
+            fam[f"{p} | {name} (F at k = {k})"] = {"estimate": v, "ci95": [v - 0.01, v + 0.01], "label": "better"}
+    return {"analysis": {"family": fam}}
+
+
+def _location_report() -> dict:
+    prof = {"SRC": 0.4, "MID": 0.9, "IG": 0.92, "ATP": 0.4, "JL-OUT": 0.5, **{f"P{j}": 0.4 + 0.1 * min(j, 15 - j) / 7 for j in range(16)}}
+    return {"analysis": {"profile": {"x_r1r3": prof}}}
+
+
+def test_ig_and_profile_read_the_reports_as_stated(tmp_path):
+    rows = F.ig_data({"Model A": _ig_report()})
+    assert [(r["task"], r["k"]) for r in rows] == [("factual", 32), ("agreement, sentiment", 8)]
+    assert rows[0]["IG - ATP"]["estimate"] == 0.2 and rows[1]["toolkit"]["ci95"] == pytest.approx([-0.01, 0.01])
+    with pytest.raises(Exception):
+        F.ig_data({"Model A": {"analysis": {}}})
+    d = F.profile_data(_location_report(), {"x_r1r3": "Model A, 12/concept"})["x_r1r3"]
+    assert d["alpha"][0] == 0.0 and len(d["alpha"]) == 17 and d["F"][0] == 0.4 and d["alpha"][1] == pytest.approx(1 / 32)
+    with pytest.raises(Exception):
+        F.profile_data(_location_report(), {"missing": "x"})
+    pytest.importorskip("matplotlib")
+    plt = F._pyplot()
+    for name, fig in (("ig", F.draw_replication(plt, rows, 0.05, keys=("IG - ATP", "IG - JL-OUT", "toolkit"), xlabel="F",
+                                                titles=("a", "b", "c"))),
+                      ("profile", F.draw_profile(plt, F.profile_data(_location_report(), {"x_r1r3": "Model A"})))):
+        out = tmp_path / f"{name}.pdf"
+        fig.savefig(out)
+        assert out.stat().st_size > 1000
+    plt.close("all")

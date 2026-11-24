@@ -1,0 +1,72 @@
+seed: 20261118
+ig_steps: 16
+atp_parity_max_abs_m1: 0.1
+max_parity_exclusion_share: 0.01
+compare_selectors:
+- NORM
+- LL-OUT
+- JL-OUT
+- ATP
+- PATCH
+- ORACLE
+toolkits:
+  base:
+  - NORM
+  - ATP
+  - IG
+  with_jl:
+  - NORM
+  - ATP
+  - IG
+  - JL-OUT
+family:
+  contrasts:
+  - - IG
+    - ATP
+  - - IG
+    - JL-OUT
+secondary_F:
+- - IG
+  - ATP
+- - IG
+  - JL-OUT
+- - IG
+  - NORM
+- - IG
+  - ORACLE
+secondary_M1:
+- - IG
+  - ATP
+- - IG
+  - JL-OUT
+holm_alpha: 0.05
+margin_alpha: 0.025
+tost_alpha: 0.05
+parents:
+  gemma3_12b_it:
+  - key: gemma3_12b_it_r1r3
+    frozen: runs/selection-gemma-it-dev/frozen_protocol.json
+    dev_run: runs/selection-gemma-it-dev
+    test_run: runs/selection-gemma-it-test
+  - key: gemma3_12b_it_r5r6
+    frozen: runs/selection-new-tasks-gemma-it-dev/frozen_protocol.json
+    dev_run: runs/selection-new-tasks-gemma-it-dev
+    test_run: runs/selection-new-tasks-gemma-it-test
+  gemma3_12b_pt:
+  - key: gemma3_12b_pt_r1r3
+    frozen: runs/selection-gemma-base-dev/frozen_protocol.json
+    dev_run: runs/selection-gemma-base-dev
+    test_run: runs/selection-gemma-base-test
+  - key: gemma3_12b_pt_r5r6
+    frozen: runs/selection-new-tasks-gemma-base-dev/frozen_protocol.json
+    dev_run: runs/selection-new-tasks-gemma-base-dev
+    test_run: runs/selection-new-tasks-gemma-base-test
+  llama3_1_8b:
+  - key: llama3_1_8b_r1r3
+    frozen: runs/selection-llama-dev/frozen_protocol.json
+    dev_run: runs/selection-llama-dev
+    test_run: runs/selection-llama-test
+  - key: llama3_1_8b_r5
+    frozen: runs/selection-new-tasks-llama-dev/frozen_protocol.json
+    dev_run: runs/selection-new-tasks-llama-dev
+    test_run: runs/selection-new-tasks-llama-test

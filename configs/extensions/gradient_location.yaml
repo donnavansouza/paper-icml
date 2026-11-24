@@ -1,0 +1,138 @@
+seed: 20261119
+ig_steps: 16
+contrasts:
+- - IG
+  - ATP
+- - IG
+  - JL-OUT
+- - MID
+  - SRC
+- - IG
+  - MID
+fractions:
+- 0.5
+- 1.0
+min_active: 2
+atp_parity_max_abs_m1: 0.1
+max_parity_exclusion_share: 0.01
+holm_alpha: 0.05
+margin_alpha: 0.025
+tost_alpha: 0.05
+family_F:
+- parent: gemma3_12b_it_r1r3
+  cell: 12/concept
+  contrast: IG - ATP
+  fraction: 1.0
+  quantity: F
+- parent: gemma3_12b_it_r1r3
+  cell: 12/concept
+  contrast: IG - JL-OUT
+  fraction: 1.0
+  quantity: F
+- parent: gemma3_12b_it_r1r3
+  cell: 12/concept
+  contrast: MID - SRC
+  fraction: 1.0
+  quantity: F
+- parent: gemma3_12b_it_r1r3
+  cell: 12/concept
+  contrast: IG - MID
+  fraction: 1.0
+  quantity: F
+- parent: gemma3_12b_pt_r1r3
+  cell: 12/concept
+  contrast: IG - ATP
+  fraction: 1.0
+  quantity: F
+- parent: gemma3_12b_pt_r1r3
+  cell: 12/concept
+  contrast: IG - JL-OUT
+  fraction: 1.0
+  quantity: F
+- parent: gemma3_12b_pt_r1r3
+  cell: 12/concept
+  contrast: MID - SRC
+  fraction: 1.0
+  quantity: F
+- parent: gemma3_12b_pt_r1r3
+  cell: 12/concept
+  contrast: IG - MID
+  fraction: 1.0
+  quantity: F
+- parent: llama3_1_8b_r1r3
+  cell: 8/concept
+  contrast: IG - ATP
+  fraction: 1.0
+  quantity: F
+- parent: llama3_1_8b_r1r3
+  cell: 8/concept
+  contrast: IG - JL-OUT
+  fraction: 1.0
+  quantity: F
+- parent: llama3_1_8b_r1r3
+  cell: 8/concept
+  contrast: MID - SRC
+  fraction: 1.0
+  quantity: F
+- parent: llama3_1_8b_r1r3
+  cell: 8/concept
+  contrast: IG - MID
+  fraction: 1.0
+  quantity: F
+family_N:
+- parent: gemma3_12b_it_r1r3
+  cell: 12/concept
+  contrast: IG - ATP
+  fraction: 1.0
+  quantity: N
+- parent: gemma3_12b_it_r1r3
+  cell: 12/concept
+  contrast: IG - JL-OUT
+  fraction: 1.0
+  quantity: N
+- parent: gemma3_12b_pt_r1r3
+  cell: 12/concept
+  contrast: IG - ATP
+  fraction: 1.0
+  quantity: N
+- parent: gemma3_12b_pt_r1r3
+  cell: 12/concept
+  contrast: IG - JL-OUT
+  fraction: 1.0
+  quantity: N
+- parent: llama3_1_8b_r1r3
+  cell: 8/concept
+  contrast: IG - ATP
+  fraction: 1.0
+  quantity: N
+- parent: llama3_1_8b_r1r3
+  cell: 8/concept
+  contrast: IG - JL-OUT
+  fraction: 1.0
+  quantity: N
+ig_results:
+  gemma3_12b_it_r1r3:
+    dev: runs/integrated-gradients-dev-gemma-it/results.zip
+    test: runs/integrated-gradients-test-gemma-it/results.zip
+  gemma3_12b_pt_r1r3:
+    dev: runs/integrated-gradients-dev-gemma-base/results.zip
+    test: runs/integrated-gradients-test-gemma-base/results.zip
+  llama3_1_8b_r1r3:
+    dev: runs/integrated-gradients-dev-llama/results.zip
+    test: runs/integrated-gradients-test-llama/results.zip
+parents:
+  gemma3_12b_it:
+  - key: gemma3_12b_it_r1r3
+    frozen: runs/selection-gemma-it-dev/frozen_protocol.json
+    dev_run: runs/selection-gemma-it-dev
+    test_run: runs/selection-gemma-it-test
+  gemma3_12b_pt:
+  - key: gemma3_12b_pt_r1r3
+    frozen: runs/selection-gemma-base-dev/frozen_protocol.json
+    dev_run: runs/selection-gemma-base-dev
+    test_run: runs/selection-gemma-base-test
+  llama3_1_8b:
+  - key: llama3_1_8b_r1r3
+    frozen: runs/selection-llama-dev/frozen_protocol.json
+    dev_run: runs/selection-llama-dev
+    test_run: runs/selection-llama-test

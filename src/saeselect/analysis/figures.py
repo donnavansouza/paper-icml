@@ -42,7 +42,7 @@ from saeselect.provenance import RunContractError
 from saeselect.runner import Outcome, RunContext
 from saeselect.stages import selection as S2
 
-FIGURES = ("fk", "dissociation", "superadditivity", "swap", "replication", "decomposition", "jlens")
+FIGURES = ("fk", "dissociation", "superadditivity", "swap", "replication", "decomposition", "jlens", "ig", "profile")
 FULL_WIDTH, COLUMN_WIDTH = 6.75, 3.25  # inches, ICML text and column widths
 
 # Okabe-Ito colours (colour-blind safe); one marker per signal, so the legend carries the identity
@@ -341,22 +341,81 @@ def _interval(ax, x: float, ci: list[float], y: float, **kw) -> None:
     ax.errorbar(x, y, xerr=[[x - ci[0]], [ci[1] - x]], elinewidth=0.8, capsize=0, **kw)
 
 
-def draw_replication(plt, rows: list[dict[str, Any]], sesoi: float, keys: tuple[str, str] = ("D1", "D2"),
-                     xlabel: str = "ATP $-$ J-lens"):
-    """Two panels sharing the task-checkpoint rows: a contrast on ranking (M1) and on the recovered share; by default
-    The ranking-versus-sets test's ATP - J-lens, with ``keys`` ("P2.1", "P2.2") the J-lens against its twin."""
+def draw_replication(plt, rows: list[dict[str, Any]], sesoi: float, keys: tuple[str, ...] = ("D1", "D2"),
+                     xlabel: str = "ATP $-$ J-lens", titles: tuple[str, ...] = ("ranking (M1)", "sets ($F$ at the primary $k$)")):
+    """Panels sharing the task-checkpoint rows, one per key: by default the ranking-versus-sets test's ATP - J-lens on ranking (M1) and on the
+    recovered share; with ``keys`` ("P2.1", "P2.2") the J-lens against its twin; with three keys and ``titles``, IG's contrasts."""
     marks = {"factual": "D", "R5_number_agreement": "o", "R6_film_sentiment": "s"}
     ys = np.arange(len(rows))[::-1]
-    fig, axes = plt.subplots(1, 2, figsize=(COLUMN_WIDTH, 0.27 * len(rows) + 0.75), sharey=True, gridspec_kw={"wspace": 0.1})
-    for ax, key, title in ((axes[0], keys[0], "ranking (M1)"), (axes[1], keys[1], "sets ($F$ at the primary $k$)")):
+    width = COLUMN_WIDTH if len(keys) <= 2 else FULL_WIDTH
+    fig, axes = plt.subplots(1, len(keys), figsize=(width, 0.27 * len(rows) + 0.75), sharey=True, gridspec_kw={"wspace": 0.1})
+    for ax, key, title in zip(np.atleast_1d(axes), keys, titles):
         ax.axvspan(-sesoi, sesoi, color="#DDDDDD", alpha=0.6, lw=0, zorder=0)
         ax.axvline(0, color="#777777", lw=0.6, zorder=1)
         for y, r in zip(ys, rows):
             _interval(ax, r[key]["estimate"], r[key]["ci95"], y, fmt=marks.get(r["task"], "o"), color="#222222", ms=3.5, zorder=3)
         ax.set_title(title)
         ax.set_xlabel(xlabel)
+    axes = np.atleast_1d(axes)
     axes[0].set_yticks(ys, [f"{r['model']}, {TASKS.get(r['task'], r['task'])}, $k$ = {r['k']}" for r in rows])
     axes[0].set_ylim(-0.6, len(rows) - 0.4)
+    return fig
+
+
+def ig_data(reports: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """The integrated-gradients run's family per run, as each test report states it: IG - ATP, IG - JL-OUT and the toolkit contrast on F at the
+    primary k."""
+    rows = []
+    for label, rep in reports.items():
+        fam = (rep.get("analysis") or {}).get("family") or {}
+        parents = list(dict.fromkeys(k.split(" | ")[0] for k in fam))
+        if not parents:
+            raise RunContractError(f"ig: {label} has no integrated-gradients family")
+        for parent in parents:
+            mine = {k.split(" | ")[1]: v for k, v in fam.items() if k.startswith(parent + " | ")}
+            entry = {"model": label, "task": "factual" if parent.endswith("r1r3") else ("agreement" if parent.endswith("r5") else "agreement, sentiment")}
+            for name, prefix in (("IG - ATP", "IG - ATP (F at k = "), ("IG - JL-OUT", "IG - JL-OUT (F at k = "),
+                                 ("toolkit", "toolkit with JL-OUT - without (F at k = ")):
+                hit = [(k, v) for k, v in mine.items() if k.startswith(prefix)]
+                if len(hit) != 1 or hit[0][1] is None:
+                    raise RunContractError(f"ig: {label} {parent} has no {name}")
+                k, v = hit[0]
+                entry["k"] = int(k[len(prefix):].rstrip(")"))
+                entry[name] = {"estimate": v["estimate"], "ci95": v["ci95"], "label": v["label"]}
+            rows.append(entry)
+    return rows
+
+
+def profile_data(report: dict[str, Any], runs: dict[str, str]) -> dict[str, Any]:
+    """The gradient-location run's recovered share at the primary k by the location of the gradient on the path (alpha 0 at the source, the 16
+    midpoints, IG and the stored ATP and J-lens sets), per run (descriptive)."""
+    prof = (report.get("analysis") or {}).get("profile") or {}
+    out = {}
+    for key, label in runs.items():
+        p = prof.get(key)
+        if not p:
+            raise RunContractError(f"profile: {key} is not in the gradient-location report")
+        n = len([k for k in p if k.startswith("P") and k[1:].isdigit()])
+        out[key] = {"label": label, "alpha": [0.0] + [(j + 0.5) / n for j in range(n)],
+                    "F": [p["SRC"]] + [p[f"P{j}"] for j in range(n)], "IG": p["IG"], "MID": p["MID"], "ATP": p["ATP"], "JL-OUT": p["JL-OUT"]}
+    return out
+
+
+def draw_profile(plt, data: dict[str, Any]):
+    """One panel per run: the recovered share of the set chosen with the gradient at each point of the path, against the
+    point's position from the source (0) to the donor (1); dashed lines for IG, ATP and the J-lens."""
+    fig, axes = plt.subplots(1, len(data), figsize=(FULL_WIDTH, 1.9), sharey=True, gridspec_kw={"wspace": 0.1})
+    for ax, d in zip(np.atleast_1d(axes), data.values()):
+        ax.plot(d["alpha"], d["F"], "-", color="#000000", marker="o", ms=2.5, label="gradient at one point")
+        for name, colour, text in (("IG", "#CC79A7", "IG (mean over the path)"), ("JL-OUT", STYLE["JL-OUT"][0], "J-lens"),
+                                   ("ATP", STYLE["ATP"][0], "ATP (gradient at the source)")):
+            ax.axhline(d[name], color=colour, ls="--", lw=0.9, label=text)
+        ax.set_title(d["label"])
+        ax.set_xlabel("position of the gradient on the path")
+        ax.set_xlim(-0.03, 1.03)
+    np.atleast_1d(axes)[0].set_ylabel("recovered share $F$")
+    handles, labels = np.atleast_1d(axes)[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=4)
     return fig
 
 
@@ -507,6 +566,28 @@ def run(ctx: RunContext) -> Outcome:
         send += _save(ctx, draw_decomposition(plt, rows, spec["pair"]), "fig_decomposition")
         notes.append("decomposition: " + "; ".join(f"{r['label']} dF {r['F']['estimate']:+.3f} dU {r['U']['estimate']:+.3f} "
                                                     f"dN {r['N']['estimate']:+.3f}" for r in rows))
+
+    if "ig" in figs:
+        spec = figs["ig"]
+        reports, sources = load_reports("ig", spec["reports"])
+        rows = ig_data(reports)
+        data["ig"] = {"rows": rows, "sources": sources, "sesoi": float(spec["sesoi"])}
+        send += _save(ctx, draw_replication(plt, rows, float(spec["sesoi"]), keys=("IG - ATP", "IG - JL-OUT", "toolkit"),
+                                            xlabel="difference in $F$ at the primary $k$",
+                                            titles=("IG $-$ ATP", "IG $-$ J-lens", "toolkit with J-lens $-$ without")), "fig_ig")
+        notes.append("ig: " + "; ".join(f"{r['model']} {r['task']} IG-ATP {r['IG - ATP']['estimate']:+.3f} IG-JL {r['IG - JL-OUT']['estimate']:+.3f} "
+                                       f"toolkit {r['toolkit']['estimate']:+.3f}" for r in rows))
+
+    if "profile" in figs:
+        spec = figs["profile"]
+        path = Path(spec["report"])
+        if not path.exists():
+            raise RunContractError(f"profile: gradient-location report {path} not found")
+        report = json.loads(path.read_text(encoding="utf-8"))
+        d = profile_data(report, spec["runs"])
+        data["profile"] = {"runs": d, "source": {"report": path.as_posix(), "sha256": _sha256(path), "code_commit": report.get("code_commit")}}
+        send += _save(ctx, draw_profile(plt, d), "fig_profile")
+        notes.append("profile: " + "; ".join(f"{v['label']} source {v['F'][0]:.3f}, best point {max(v['F']):.3f}, IG {v['IG']:.3f}" for v in d.values()))
 
     ctx.run.write_json("figures_data.json", data)
     plt.close("all")
