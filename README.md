@@ -1,6 +1,6 @@
 # Does the Jacobian Lens Help Choose Which SAE Features to Edit?
 
-Code, configurations and data splits for the paper. The package `saeselect` is a controlled causal benchmark of signals for choosing which sparse-autoencoder (SAE) features to edit: the Jacobian lens (J-lens), its logit-lens twin, attribution patching (ATP), integrated gradients (IG), the midpoint gradient and simple association, compared by depth and edit site on concept-transfer tasks in Gemma 3 12B (instruction-tuned and base) and Llama 3.1 8B.
+Code, configurations and data splits for the paper. The package `saeselect` is a controlled causal benchmark of signals for choosing which sparse-autoencoder (SAE) features to edit: the Jacobian lens (J-lens), its logit-lens twin, a fitted tuned lens, attribution patching (ATP), integrated gradients (IG), the midpoint gradient and simple association, compared by depth and edit site on concept-transfer and compositional tasks in Gemma 3 12B (instruction-tuned and base) and Llama 3.1 8B.
 
 ## Install
 
@@ -75,6 +75,10 @@ Commands take the form `python -m saeselect <command> --config <file> --out <dir
    | `gradient-location` | `extensions/gradient_location.yaml` | Where on the path the gradient is taken, at the shallowest concept cells |
    | `midpoint` | `extensions/midpoint.yaml` | The midpoint gradient at every cell, per checkpoint |
    | `portable-edit` | `extensions/portable_edit.yaml` | Features and coefficients both from the support prompts, per checkpoint |
+   | `mechanism` | `extensions/mechanism.yaml` | 1D full-patch path profile and remainder alignment diagnostic at the shallowest factual concept cells |
+   | `generate` | `extensions/generation_gradients.yaml` | Greedy generation check extended to IG and the midpoint gradient |
+   | `fit-tuned-lens`, `tuned-lens` | `extensions/tuned_lens.yaml` | Fit per-layer affine tuned lenses on Wikitext-103 and evaluate `TL-OUT` per checkpoint |
+   | `compositional` | `extensions/compositional.yaml` | Prospective compositional and reasoning benchmark (R7 indirect object identification, R8 numerical comparison) |
 
 6. Analyses of the stored test runs (CPU):
 
@@ -89,7 +93,8 @@ Commands take the form `python -m saeselect <command> --config <file> --out <dir
    | `additivity` | `analysis/additivity.yaml` | Ceilings, superadditivity, off-target ratio |
    | `decomposition` | `analysis/decomposition.yaml` | Recovery split into singleton utility and remainder |
    | `matched-size` | `analysis/matched_size.yaml` | ATP against the J-lens at matched edit size |
-   | `figures` | `analysis/figures.yaml`, `analysis/figures_gradients.yaml` | The paper's figures |
+   | `dev-diagnostics` | `analysis/dev_diagnostics.yaml` | Development-selection diagnostics (dev/test argmax agreement and regret) for the toolkit contrasts |
+   | `figures` | `analysis/figures.yaml`, `analysis/figures_gradients.yaml`, `analysis/figures_updated.yaml`, `analysis/figures_mechanism.yaml` | The paper's figures |
 
 Run `python -m saeselect --help` for every command and option.
 

@@ -1,13 +1,13 @@
-"""``python -m saeselect figures``: the paper's figures, drawn from the runs' raw files (descriptive).
+"""``python -m saeselect figures``: the papers' figures, drawn from the runs' raw files (descriptive; M8).
 
     python -m saeselect figures --config configs/analysis/figures.yaml --out analysis/figures
 
 CPU only. Every Stage 2 run is read from its ``results.zip`` and checked against its sealed frozen protocol, as in
 compare-sets, and analysed with its own frozen config. Every number drawn is written to ``figures_data.json`` next to
-the PDFs, so each figure traces to its runs. Nothing here is a test: intervals
+the PDFs, so each figure traces to its runs and can be checked against CLAIMS.md. Nothing here is a test: intervals
 are 95% cluster bootstraps within relation with the runs' own settings, and bands are the frozen M2 SESOI.
 
-The figures (configs/analysis/figures.yaml):
+Paper A (configs/figures_a.yaml):
 - ``fk``: per checkpoint, F_k of JL-OUT, LL-OUT, NORM, ORACLE and RANDOM against k (top row), and JL-OUT - LL-OUT
   with its 95% interval against the +/-SESOI band (bottom row). All eligible cells; the compare-sets procedure and
   seeds, so the contrasts equal Appendix B.1.
@@ -15,21 +15,23 @@ The figures (configs/analysis/figures.yaml):
   at the primary k, both pair means with 95% intervals; RANDOM's mean F as a line.
 - ``superadditivity``: per trial at one cell and k, the additive prediction (the selected set's summed single-feature
   effects over the full gain) against the recovered share F, for the declared selectors. y = x is additivity.
-- ``swap``: the SAE swap's 2 x 2, JL-OUT - LL-OUT on M2 at k in the matched strata with 95% intervals, from the
+- ``swap``: the 2 x 2 SAE swap, JL-OUT - LL-OUT on M2 at k in the matched strata with 95% intervals, from the
   compare-sets report.
-- ``replication``: the ranking-versus-sets test's family per task and checkpoint, D1 (ATP - JL-OUT on M1) and D2 (the same on F at the primary
-  k) with 95% intervals against the +/-SESOI band, from the new-task test reports.
-- ``decomposition``: dF = dU + dN for one pair at the primary k, pooled per run, from the decomposition report.
+- ``replication``: new-tasks's family per task and checkpoint, D1 (ATP - JL-OUT on M1) and D2 (the same on F at the primary
+  k) with 95% intervals against the +/-SESOI band, from the new-tasks test reports.
+- ``decomposition``: decomposition's dF = dU + dN for one pair at the primary k, pooled per run, from the decomposition report.
 - ``jlens``: JL-OUT - LL-OUT on M1 (P2.1) and on F at the primary k (P2.2) with 95% intervals, the factual relations
-  pooled from the Stage 2 test reports and the new tasks per task from the new-task test reports (the ranking-versus-sets test's secondary).
+  pooled from the Stage 2 test reports and the new tasks per task from the new-tasks test reports (new-tasks's secondary).
 Unsquared throughout.
 """
 
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import logging
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +44,7 @@ from saeselect.provenance import RunContractError
 from saeselect.runner import Outcome, RunContext
 from saeselect.stages import selection as S2
 
-FIGURES = ("fk", "dissociation", "superadditivity", "swap", "replication", "decomposition", "jlens", "ig", "profile")
+PAPER_A = ("fk", "dissociation", "superadditivity", "swap", "replication", "decomposition", "jlens", "ig", "profile", "mechanism")
 FULL_WIDTH, COLUMN_WIDTH = 6.75, 3.25  # inches, ICML text and column widths
 
 # Okabe-Ito colours (colour-blind safe); one marker per signal, so the legend carries the identity
@@ -57,8 +59,29 @@ STYLE = {
     "KAPPA": ("#E69F00", "X", "KAPPA"),
     "JSPACE": ("#A07800", "*", "JSPACE"),
     "ORACLE": ("#000000", "h", "ORACLE"),
+    "IG": ("#C0392B", "p", "IG"),
+    "MID": ("#7D3C98", "<", "MID"),
     "RANDOM": ("#999999", "", "RANDOM"),
 }
+
+
+def _augment_rows(rows: list[dict[str, Any]], augment: dict[str, dict[str, str]]) -> None:
+    """Injects stored external signals (e.g. IG from integrated-gradients, MID from midpoint) into parent rows in place."""
+    if not augment:
+        return
+    for sig, spec in augment.items():
+        zpath = Path(spec["zip"])
+        parent_key = spec["parent"]
+        field = spec["field"]
+        with zipfile.ZipFile(zpath) as z:
+            ext = [json.loads(line) for line in io.TextIOWrapper(z.open("trials.jsonl"), encoding="utf-8")]
+        idx = {(r["trial"], f"{r['layer']}/{r['site']}"): r[field] for r in ext if r.get("parent") == parent_key and field in r}
+        for r in rows:
+            entry = idx.get((r["trial"], f"{r['layer']}/{r['site']}"))
+            if entry is None:
+                continue
+            r["sets"][sig] = entry["sets"]
+            r["metrics"][sig] = {"M1": entry.get("M1")}
 
 
 # ------------------------------------------------------------------------------------------------ data
@@ -76,7 +99,16 @@ def mean_ci(rows: list[dict[str, Any]], value, cfg: dict[str, Any], *, seed: int
 
 def fk_data(rows: list[dict[str, Any]], cfg: dict[str, Any], *, ks: list[int], seed: int, holm_alpha: float) -> dict[str, Any]:
     """Levels and the JL-OUT - LL-OUT contrast per k: compare-sets' all-strata procedure (Appendix B.1)."""
-    return {"levels": C.levels(rows, cfg, ks=ks), "contrast": C.per_k(rows, cfg, ks=ks, holm_alpha=holm_alpha, seed=seed),
+    levels = C.levels(rows, cfg, ks=ks)
+    floor = cfg["m2_min_full_gain"]
+    for extra in ("IG", "MID"):
+        if any(extra in r["sets"] for r in rows):
+            for k in ks:
+                vals, _, _ = S2._cluster_means(
+                    rows, lambda r, n=extra, k=k: r["sets"][n][str(k)]["F"] if r["full_gain"] >= floor and n in r["sets"] else None
+                )
+                levels[str(k)][extra] = float(np.mean(vals)) if vals else None
+    return {"levels": levels, "contrast": C.per_k(rows, cfg, ks=ks, holm_alpha=holm_alpha, seed=seed),
             "sesoi": cfg["analysis"]["sesoi"]["M2"]}
 
 
@@ -102,10 +134,12 @@ def superadditivity_data(rows: list[dict[str, Any]], cfg: dict[str, Any], *, cel
     for name in selectors:
         xs, ys, summed, joint = [], [], [], []
         for r in sub:
+            if name not in r["sets"]:
+                continue
             s = r["sets"][name][str(k)]
             if s["F"] is None:
                 continue
-            total = float(sum(r["effects"].get(str(i), 0.0) for i in s["selected"]))
+            total = float(sum(r["effects"].get(str(i), 0.0) for i in s.get("selected", s.get("active", ()))))
             xs.append(total / r["full_gain"])
             ys.append(float(s["F"]))
             summed.append(total)
@@ -142,17 +176,17 @@ TASKS = {"factual": "factual", "R5_number_agreement": "agreement", "R6_film_sent
 
 
 def replication_data(reports: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
-    """The ranking-versus-sets family per task and checkpoint, as each new-task test report states it: D1 (ATP - JL-OUT on
+    """new-tasks's ranking-versus-sets family per task and checkpoint, as each new-tasks test report states it: D1 (ATP - JL-OUT on
     M1) and D2 (the same on F at the primary k), estimates, 95% intervals and verdicts, with the run's replication."""
     rows = []
     for label, rep in reports.items():
-        rvs = rep.get("ranking_vs_sets") or {}
-        if not rvs.get("dissociation") or not rvs.get("replication"):
-            raise RunContractError(f"replication: {label} has no ranking-versus-sets family")
-        for task, verdict in sorted(rvs["replication"].items()):
+        a38 = rep.get("ranking_vs_sets") or rep.get("a38") or {}
+        if not a38.get("dissociation") or not a38.get("replication"):
+            raise RunContractError(f"replication: {label} has no new-tasks dissociation family")
+        for task, verdict in sorted(a38["replication"].items()):
             row = {"model": label, "task": task, "k": int(rep["primary_k"]), "replicates": bool(verdict["replicates"])}
             for name in ("D1", "D2"):
-                c = rvs["dissociation"][f"{name} {task}"]
+                c = a38["dissociation"][f"{name} {task}"]
                 row[name] = {"estimate": c["estimate"], "ci95": c["ci95"], "label": c["label"]}
             rows.append(row)
     return rows
@@ -160,7 +194,7 @@ def replication_data(reports: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
 
 def jlens_data(factual: dict[str, dict[str, Any]], new_tasks: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     """The J-lens against its twin as the reports state it, per checkpoint: P2.1 and P2.2 pooled over the factual relations
-    (the Stage 2 primary family), then per new task (the ranking-versus-sets test's secondary per-task P2.1 and P2.2)."""
+    (the Stage 2 primary family), then per new task (new-tasks's secondary per-task P2.1 and P2.2)."""
     def row(label: str, task: str, k: int, fam: dict[str, Any]) -> dict[str, Any]:
         if "P2.1" not in fam or "P2.2" not in fam:
             raise RunContractError(f"jlens: {label} {task} has no P2.1 and P2.2")
@@ -174,7 +208,7 @@ def jlens_data(factual: dict[str, dict[str, Any]], new_tasks: dict[str, dict[str
             rows.append(row(label, "factual", int(rep["primary_k"]), (rep.get("analysis") or {}).get("primary") or {}))
         if label in new_tasks:
             rep = new_tasks[label]
-            per = (rep.get("ranking_vs_sets") or {}).get("per_task_primary") or {}
+            per = (rep.get("ranking_vs_sets") or rep.get("a38") or {}).get("per_task_primary") or {}
             if not per:
                 raise RunContractError(f"jlens: {label} has no per-task P2.1 and P2.2")
             rows += [row(label, task, int(rep["primary_k"]), fam) for task, fam in sorted(per.items())]
@@ -182,7 +216,7 @@ def jlens_data(factual: dict[str, dict[str, Any]], new_tasks: dict[str, dict[str
 
 
 def decomposition_data(report: dict[str, Any], runs: dict[str, str], pair: str) -> list[dict[str, Any]]:
-    """The decomposition of one pair at the primary k, pooled per run: dF, dU (singleton utility), dN (remainder)."""
+    """decomposition's decomposition of one pair at the primary k, pooled per run: dF, dU (singleton utility), dN (remainder)."""
     out = []
     for key, label in runs.items():
         m = (report.get("runs") or {}).get(key)
@@ -230,7 +264,9 @@ def draw_fk(plt, data: dict[str, Any], labels: dict[str, str]):
         d = data[name]
         ks = sorted(int(k) for k in d["levels"])
         top, bottom = axes[0, j], axes[1, j]
-        for sig in ("ORACLE", "NORM", "LL-OUT", "JL-OUT", "RANDOM"):
+        for sig in ("IG", "MID", "ORACLE", "NORM", "LL-OUT", "JL-OUT", "RANDOM"):
+            if sig not in d["levels"][str(ks[0])] or d["levels"][str(ks[0])][sig] is None:
+                continue
             colour, marker, label = STYLE[sig]
             ys = [d["levels"][str(k)][sig] for k in ks]
             style = {"ORACLE": "--", "RANDOM": ":"}.get(sig, "-")
@@ -288,7 +324,7 @@ def draw_superadditivity(plt, data: dict[str, Any], labels: dict[str, str]):
     from matplotlib.patches import Patch
 
     models = list(data)
-    fig, axes = plt.subplots(1, len(models), figsize=(COLUMN_WIDTH, 1.85), sharey=True, gridspec_kw={"wspace": 0.08})
+    fig, axes = plt.subplots(1, len(models), figsize=(FULL_WIDTH * 0.72, 2.05), sharey=True, gridspec_kw={"wspace": 0.10})
     axes = np.atleast_1d(axes)
     for ax, name in zip(axes, models):
         d = data[name]
@@ -299,14 +335,15 @@ def draw_superadditivity(plt, data: dict[str, Any], labels: dict[str, str]):
             for dx, values, alpha in ((-0.19, v["x"], 0.3), (0.19, v["y"], 0.9)):
                 if not values:
                     continue
-                b = ax.boxplot([values], positions=[i + dx], widths=0.32, whis=(5, 95), showfliers=False, patch_artist=True,
+                b = ax.boxplot([values], positions=[i + dx], widths=0.30, whis=(5, 95), showfliers=False, patch_artist=True,
                                medianprops={"color": "white" if alpha > 0.5 else colour, "lw": 1.0},
                                whiskerprops={"color": colour, "lw": 0.7}, capprops={"color": colour, "lw": 0.7},
                                boxprops={"edgecolor": colour, "lw": 0.7})
                 b["boxes"][0].set_facecolor(colour)
                 b["boxes"][0].set_alpha(alpha)
         ax.axhline(0, color="#777777", lw=0.6)
-        ax.set_xticks(range(len(sels)), [s.replace("-OUT", "") for s in sels], fontsize=6.5)
+        ax.set_xticks(range(len(sels)))
+        ax.set_xticklabels([s.replace("-OUT", "") for s in sels], fontsize=7, rotation=22, ha="right")
         ax.set_title(labels[name])
     axes[0].set_ylabel(f"share of the full patch, $k$ = {data[models[0]]['k']}")
     grey = "#555555"
@@ -343,7 +380,7 @@ def _interval(ax, x: float, ci: list[float], y: float, **kw) -> None:
 
 def draw_replication(plt, rows: list[dict[str, Any]], sesoi: float, keys: tuple[str, ...] = ("D1", "D2"),
                      xlabel: str = "ATP $-$ J-lens", titles: tuple[str, ...] = ("ranking (M1)", "sets ($F$ at the primary $k$)")):
-    """Panels sharing the task-checkpoint rows, one per key: by default the ranking-versus-sets test's ATP - J-lens on ranking (M1) and on the
+    """Panels sharing the task-checkpoint rows, one per key: by default new-tasks's ATP - J-lens on ranking (M1) and on the
     recovered share; with ``keys`` ("P2.1", "P2.2") the J-lens against its twin; with three keys and ``titles``, IG's contrasts."""
     marks = {"factual": "D", "R5_number_agreement": "o", "R6_film_sentiment": "s"}
     ys = np.arange(len(rows))[::-1]
@@ -353,7 +390,15 @@ def draw_replication(plt, rows: list[dict[str, Any]], sesoi: float, keys: tuple[
         ax.axvspan(-sesoi, sesoi, color="#DDDDDD", alpha=0.6, lw=0, zorder=0)
         ax.axvline(0, color="#777777", lw=0.6, zorder=1)
         for y, r in zip(ys, rows):
-            _interval(ax, r[key]["estimate"], r[key]["ci95"], y, fmt=marks.get(r["task"], "o"), color="#222222", ms=3.5, zorder=3)
+            est, ci = r[key]["estimate"], r[key]["ci95"]
+            same_policy = (key == "toolkit" and est == 0.0 and ci[0] == 0.0 and ci[1] == 0.0)
+            if same_policy:
+                ax.plot(0.0, y, marker=marks.get(r["task"], "o"), mfc="white", mec="#666666", mew=0.9, ms=4.0, zorder=3)
+                ax.text(0.004, y, "same policy", va="center", ha="left", fontsize=6.5, color="#555555")
+            else:
+                _interval(ax, est, ci, y, fmt=marks.get(r["task"], "o"), color="#222222", ms=3.5, zorder=3)
+        if key == "toolkit":
+            ax.set_xlim(-0.055, 0.065)
         ax.set_title(title)
         ax.set_xlabel(xlabel)
     axes = np.atleast_1d(axes)
@@ -363,7 +408,7 @@ def draw_replication(plt, rows: list[dict[str, Any]], sesoi: float, keys: tuple[
 
 
 def ig_data(reports: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
-    """The integrated-gradients run's family per run, as each test report states it: IG - ATP, IG - JL-OUT and the toolkit contrast on F at the
+    """integrated-gradients's family per run, as each test report states it: IG - ATP, IG - JL-OUT and the toolkit contrast on F at the
     primary k."""
     rows = []
     for label, rep in reports.items():
@@ -387,7 +432,7 @@ def ig_data(reports: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def profile_data(report: dict[str, Any], runs: dict[str, str]) -> dict[str, Any]:
-    """The gradient-location run's recovered share at the primary k by the location of the gradient on the path (alpha 0 at the source, the 16
+    """gradient-location's recovered share at the primary k by the location of the gradient on the path (alpha 0 at the source, the 16
     midpoints, IG and the stored ATP and J-lens sets), per run (descriptive)."""
     prof = (report.get("analysis") or {}).get("profile") or {}
     out = {}
@@ -416,6 +461,50 @@ def draw_profile(plt, data: dict[str, Any]):
     np.atleast_1d(axes)[0].set_ylabel("recovered share $F$")
     handles, labels = np.atleast_1d(axes)[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=4)
+    return fig
+
+
+def mechanism_data(report: dict[str, Any], runs: dict[str, str]) -> dict[str, Any]:
+    """path-mechanism's 1D full-patch path profile: mean F(alpha), mean normalized directional derivative, and median alpha_0."""
+    sums = report.get("summaries") or {}
+    out = {}
+    for key, label in runs.items():
+        s = sums.get(key)
+        if not s:
+            raise RunContractError(f"mechanism: {key} is not in the path-mechanism report")
+        ps = s["path_summary"]
+        out[key] = {
+            "label": label,
+            "alphas": ps["alphas"],
+            "mean_F": ps["mean_F"],
+            "mean_dir_deriv_norm": ps["mean_dir_deriv_norm"],
+            "median_alpha_zero": ps["median_alpha_zero"],
+            "median_s_curve_ratio": ps["median_s_curve_ratio"],
+        }
+    return out
+
+
+def draw_mechanism(plt, data: dict[str, Any]):
+    """Two-row aligned grid per checkpoint: top row 1D full-patch S-curve F(alpha), bottom row normalized directional
+    derivative on a shared vertical scale across checkpoints."""
+    n = len(data)
+    fig, axes = plt.subplots(2, n, figsize=(FULL_WIDTH, 3.0), sharex=True, sharey="row",
+                             gridspec_kw={"wspace": 0.12, "hspace": 0.16})
+    if n == 1:
+        axes = axes.reshape(2, 1)
+    for idx, d in enumerate(data.values()):
+        ax_top, ax_bot = axes[0, idx], axes[1, idx]
+        ax_top.plot(d["alphas"], d["mean_F"], "-", color="#000000", marker="o", ms=2.2)
+        ax_top.set_ylim(-0.05, 1.08)
+        ax_top.set_xlim(-0.03, 1.03)
+        ax_top.set_title(d["label"])
+        ax_bot.plot(d["alphas"], d["mean_dir_deriv_norm"], "--", color=STYLE["JL-OUT"][0], marker="s", ms=2.0)
+        ax_bot.set_xlabel("path position $\\alpha$")
+        if d["median_alpha_zero"] is not None:
+            for ax in (ax_top, ax_bot):
+                ax.axvline(d["median_alpha_zero"], color="#888888", ls=":", lw=0.8, zorder=0)
+    axes[0, 0].set_ylabel("recovered share $F(\\alpha)$")
+    axes[1, 0].set_ylabel("deriv. / full gain")
     return fig
 
 
@@ -457,10 +546,16 @@ def _sha256(path: Path) -> str:
 
 def run(ctx: RunContext) -> Outcome:
     cfg = ctx.config
+    if cfg.get("paper") == "B":  # Paper B: the held-out confirmatory runs (configs/figures_b.yaml)
+        from saeselect.analysis import figures_b
+
+        return figures_b.run(ctx)
+    if cfg.get("paper") != "A":
+        raise RunContractError("figures: `paper` must be A (configs/figures_a.yaml) or B (configs/figures_b.yaml)")
     figs = cfg.get("figures") or {}
-    unknown = sorted(set(figs) - set(FIGURES))
+    unknown = sorted(set(figs) - set(PAPER_A))
     if unknown:
-        raise RunContractError(f"figures: unknown figures {unknown}; the paper has {list(FIGURES)}")
+        raise RunContractError(f"figures: unknown figures {unknown}; Paper A has {list(PAPER_A)}")
     needed = sorted({m for spec in figs.values() for m in spec.get("models", [])})
     missing = [m for m in needed if m not in (cfg.get("models") or {})]
     if missing:
@@ -468,6 +563,7 @@ def run(ctx: RunContext) -> Outcome:
     loaded: dict[str, tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]] = {}
     for name in needed:
         rows, run_cfg, prov, flags = C.load(cfg["models"][name])
+        _augment_rows(rows, cfg["models"][name].get("augment") or {})
         ctx.flags.extend(f"{name}: {f}" for f in flags)
         loaded[name] = (rows, run_cfg, prov)
     labels = {name: entry.get("label", name) for name, entry in cfg["models"].items()}
@@ -558,7 +654,7 @@ def run(ctx: RunContext) -> Outcome:
         spec = figs["decomposition"]
         path = Path(spec["report"])
         if not path.exists():
-            raise RunContractError(f"decomposition: report {path} not found")
+            raise RunContractError(f"decomposition: decomposition report {path} not found")
         report = json.loads(path.read_text(encoding="utf-8"))
         rows = decomposition_data(report, spec["runs"], spec["pair"])
         data["decomposition"] = {"rows": rows, "pair": spec["pair"],
@@ -589,10 +685,21 @@ def run(ctx: RunContext) -> Outcome:
         send += _save(ctx, draw_profile(plt, d), "fig_profile")
         notes.append("profile: " + "; ".join(f"{v['label']} source {v['F'][0]:.3f}, best point {max(v['F']):.3f}, IG {v['IG']:.3f}" for v in d.values()))
 
+    if "mechanism" in figs:
+        spec = figs["mechanism"]
+        path = Path(spec["report"])
+        if not path.exists():
+            raise RunContractError(f"mechanism: path-mechanism report {path} not found")
+        report = json.loads(path.read_text(encoding="utf-8"))
+        d = mechanism_data(report, spec["runs"])
+        data["mechanism"] = {"runs": d, "source": {"report": path.as_posix(), "sha256": _sha256(path), "code_commit": report.get("code_commit")}}
+        send += _save(ctx, draw_mechanism(plt, d), "fig_mechanism")
+        notes.append("mechanism: " + "; ".join(f"{v['label']} alpha_0 {v['median_alpha_zero']:.3f}, ratio {v['median_s_curve_ratio']:.1f}x" for v in d.values()))
+
     ctx.run.write_json("figures_data.json", data)
     plt.close("all")
     lines = ["## What ran", "",
-             "Figures (descriptive), drawn from the Stage 2 test runs' results.zip, each checked against its sealed frozen "
+             "Paper A figures (descriptive), drawn from the Stage 2 test runs' results.zip, each checked against its sealed frozen "
              "protocol. Every number drawn is in figures_data.json. Intervals: 95% cluster bootstrap within relation; bands: the frozen "
              "M2 SESOI. Unsquared.", "", "## Figures", ""]
     lines += [f"- `{s}`" for s in send if s.endswith(".pdf")]

@@ -1,10 +1,10 @@
-"""``python -m saeselect generate``: a generation check of the margin endpoint.
+"""``python -m saeselect generate``: generation (approved 2026-10-23), a generation check of the margin endpoint (docs/generation.md).
 
-    python -m saeselect generate --config configs/extensions/generation.yaml --model configs/models/<model>.yaml --phase dev --out runs/generation-dev-<m>-01 --device cuda
-    python -m saeselect generate --config configs/extensions/generation.yaml --phase test --frozen runs/generation-dev-<m>-01/frozen_protocol.json \
-        --out runs/generation-test-<m>-01 --device cuda
+    python -m saeselect generate --config configs/a39.yaml --model configs/models/<model>.yaml --phase dev --out runs/a39-dev-<m>-01 --device cuda
+    python -m saeselect generate --config configs/a39.yaml --phase test --frozen runs/a39-dev-<m>-01/frozen_protocol.json \
+        --out runs/a39-test-<m>-01 --device cuda
 
-From the parent Stage 2 run of the phase, at every eligible cell, on the greedy reference's subset rule (40 pairs, one seeded template per pair,
+From the parent Stage 2 run of the phase, at every eligible cell, on greedy-reference's subset rule (40 pairs, one seeded template per pair,
 both directions): for the unedited prompt, the full patch and each declared selector's stored set at the primary k, the edit is
 applied at the prompt positions of the cell (delta form, error term kept) and the model decodes greedily from the FP32 head,
 each step a full forward over the prompt and the tokens so far with the edit at the same prompt positions, so every generated
@@ -15,7 +15,9 @@ step's margin must equal the parent's stored margin of the same condition (the p
 
 from __future__ import annotations
 
+import io
 import json
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -70,12 +72,37 @@ def outcome(text: str, donor: str, source: str) -> str:
     return "donor" if starts_with_answer(text, donor) else "source" if starts_with_answer(text, source) else "other"
 
 
+def _load_external_sets(cfg: dict[str, Any], model_name: str, phase: str, pk: int) -> dict[str, dict[tuple[str, str], dict[str, Any]]]:
+    """Loads stored external selector sets (e.g. IG from integrated-gradients, MID from midpoint) indexed by (trial, cell)."""
+    ext_cfg = cfg.get("external_selectors") or {}
+    out: dict[str, dict[tuple[str, str], dict[str, Any]]] = {}
+    for sel, spec in ext_cfg.items():
+        run_info = (spec.get("runs") or {}).get(model_name)
+        if not run_info:
+            continue
+        zpath = Path(run_info[phase])
+        parent_key = run_info["parent"]
+        field = spec["field"]
+        with zipfile.ZipFile(zpath) as z:
+            rows = [json.loads(line) for line in io.TextIOWrapper(z.open("trials.jsonl"), encoding="utf-8")]
+        idx: dict[tuple[str, str], dict[str, Any]] = {}
+        for r in rows:
+            if r.get("parent") != parent_key:
+                continue
+            entry = (r.get(field) or {}).get("sets", {}).get(str(pk))
+            if entry is not None:
+                idx[(r["trial"], f"{r['layer']}/{r['site']}")] = entry
+        out[sel] = idx
+    return out
+
+
 def run(ctx: RunContext) -> Outcome:
     cfg = ctx.config
+    amendment = str(cfg.get("amendment", "generation"))
     if ctx.phase not in ("dev", "test"):
         raise RunContractError("generate needs --phase dev or --phase test")
     if ctx.phase == "test" and json_hash(cfg) != json_hash(ctx.frozen["config"]):
-        raise RunContractError("--config differs from the frozen protocol; a change needs a new protocol")
+        raise RunContractError("--config differs from the frozen protocol; a change needs an amendment")
     name, entry, parent_frozen, parent_dir = _parent(ctx)
     data = R.read_run(parent_dir)
     prov, flags = R.provenance(data, parent_frozen, Path(entry["frozen"]))
@@ -89,6 +116,8 @@ def run(ctx: RunContext) -> Outcome:
     pk = int(parent_frozen["primary_k"])
     tol = float(pcfg["parity_probe"]["max_abs_margin_diff"])
     selectors = list(cfg["selectors"])
+    include_refs = bool(cfg.get("include_references", True))
+    ext_sets = _load_external_sets(cfg, name, ctx.phase, pk)
     n_pairs = int(cfg["n_pairs"]) if ctx.limit is None else ctx.limit
     cells = list(parent_frozen["eligible_cells"])
     rows_by_cell = {c: choose_rows(data["rows"], cell=c, n_pairs=n_pairs, seed=int(cfg["subset_seed"])) for c in cells}
@@ -103,7 +132,7 @@ def run(ctx: RunContext) -> Outcome:
     handle = load_model(model_cfg, device=ctx.device)
     layers = sorted({int(c.split("/")[0]) for c in cells})
     cache = S2.PromptCache(handle, layers, causal)
-    out_rows, parity_max = [], 0.0
+    out_rows, parity_max, missing_ext = [], 0.0, 0
     for layer in layers:
         u = s0["sae"][str(layer)]
         sae = A.load_sae_for(model_cfg, layer=layer, width=u["width"], l0=u["l0"], d_model=handle.d_model, suffix=u.get("suffix", ""),
@@ -119,11 +148,18 @@ def run(ctx: RunContext) -> Outcome:
                 pool = candidate_pool(da_full)
                 col = {f: j for j, f in enumerate(pool.tolist())}
                 da, W = da_full.index_select(1, pool), sae.W_dec.index_select(0, pool)
-                conditions: dict[str, tuple[list[EditSpec], float]] = {
-                    "clean": ([], r["m"]["clean"]),
-                    "FULL": ([EditSpec(layer=layer, positions=positions, delta=(h_don - h_src).float())], r["m"]["FULL"])}
+                conditions: dict[str, tuple[list[EditSpec], float]] = {}
+                if include_refs:
+                    conditions["clean"] = ([], r["m"]["clean"])
+                    conditions["FULL"] = ([EditSpec(layer=layer, positions=positions, delta=(h_don - h_src).float())], r["m"]["FULL"])
                 for sel in selectors:
-                    entry_k = r["sets"][sel][str(pk)]
+                    if sel in ext_sets:
+                        entry_k = ext_sets[sel].get((r["trial"], cell))
+                        if entry_k is None:
+                            missing_ext += 1
+                            continue
+                    else:
+                        entry_k = r["sets"][sel][str(pk)]
                     c = torch.as_tensor([col[f] for f in entry_k["active"] if f in col], dtype=torch.long, device=da.device)
                     edits = [EditSpec(layer=layer, positions=positions, delta=da.index_select(1, c) @ W.index_select(0, c))] if len(c) else []
                     conditions[sel] = (edits, entry_k["margin"])
@@ -146,15 +182,16 @@ def run(ctx: RunContext) -> Outcome:
         S2._free()
 
     write_results_zip(ctx.run.path, {"trials.jsonl": "".join(json.dumps(x, sort_keys=True, default=S2._jsonable) + "\n" for x in out_rows)})
-    conds = ["clean", "FULL", *selectors]
+    conds = (["clean", "FULL"] if include_refs else []) + selectors
     analysis = analyze(out_rows, pcfg, conds, seed=int(cfg["seed"]))
-    report = json.loads(json.dumps({"phase": ctx.phase, "model": name, "parent_run": parent_dir.as_posix(),
+    report = json.loads(json.dumps({"phase": ctx.phase, "amendment": amendment, "model": name, "parent_run": parent_dir.as_posix(),
                                     "parent_provenance": prov, "parent_frozen_protocol_hash": parent_frozen["protocol_hash"], "cells": cells,
                                     "primary_k": pk, "n_trials": len(out_rows), "n_pairs": len({x["pair"] for x in out_rows}),
-                                    "parity_max": parity_max, "parity_tolerance": tol, "analysis": analysis}, default=S2._jsonable))
+                                    "missing_external": missing_ext, "parity_max": parity_max, "parity_tolerance": tol,
+                                    "analysis": analysis}, default=S2._jsonable))
     summary = _summary(ctx, report, conds)
     if ctx.phase == "dev":
-        protocol = {"stage": "generate", "smoke": ctx.smoke, "code_commit": ctx.git.get("commit"),
+        protocol = {"stage": "generate", "amendment": amendment, "smoke": ctx.smoke, "code_commit": ctx.git.get("commit"),
                     "source_run": ctx.run.path.as_posix(), "created_at": utc_now(), "config": cfg, "model": model_cfg,
                     "parent_protocol_hash": parent_frozen["protocol_hash"], "cells": cells, "data": data_sha}
         frozen_protocol = seal_protocol(protocol)
@@ -173,10 +210,10 @@ def analyze(rows: list[dict[str, Any]], pcfg: dict[str, Any], conds: list[str], 
     floor = pcfg["m2_min_full_gain"]
 
     def share(cond, what):
-        return lambda r: None if r["full_gain"] < floor else float(r["conditions"][cond]["outcome"] == what)
+        return lambda r: None if r["full_gain"] < floor or cond not in r["conditions"] else float(r["conditions"][cond]["outcome"] == what)
 
     def agree(cond):
-        return lambda r: None if r["full_gain"] < floor else float((r["conditions"][cond]["margin"] > 0) == (r["conditions"][cond]["outcome"] == "donor"))
+        return lambda r: None if r["full_gain"] < floor or cond not in r["conditions"] else float((r["conditions"][cond]["margin"] > 0) == (r["conditions"][cond]["outcome"] == "donor"))
 
     def block(sub, tag):
         return {c: {"donor": S2._mean_ci(sub, share(c, "donor"), pcfg, S2._hseed(seed, tag, c)),
@@ -199,7 +236,7 @@ def _summary(ctx: RunContext, report: dict[str, Any], conds: list[str]) -> str:
         return pct(c["estimate"]) + (f" [{pct(c['ci95'][0])}, {pct(c['ci95'][1])}]" if c.get("ci95") else "")
 
     lines = ["## What ran", "",
-             f"The generation check, {ctx.phase} phase, on `{report['model']}` at {', '.join(report['cells'])}: greedy generations (up to the "
+             f"generation (docs/generation.md), {ctx.phase} phase, on `{report['model']}` at {', '.join(report['cells'])}: greedy generations (up to the "
              f"declared token budget) for {report['n_trials']} trials in {report['n_pairs']} pairs of the parent Stage 2 {ctx.phase} run "
              f"`{report['parent_run']}`, unedited, with the full patch, and with each selector's stored set at k = {report['primary_k']}, the "
              "edit kept at the prompt positions. Success: the generation starts with the donor's answer. Descriptive.", "",

@@ -1,0 +1,50 @@
+# tuned-lens (2026-11-28): Tuned Lens (TL-OUT) fit and comparison against LL-OUT, JL-OUT and MID (README.md).
+# Step 1 (fit once per checkpoint, ~6-8 min each on PRO 6000):
+#   python -m saeselect fit-tuned-lens --config configs/extensions/tuned_lens.yaml --model configs/models/<m>.yaml --out runs/a54-fit-<m>-01 --device cuda
+# Step 2 (dev freeze + test per checkpoint, ~5-8 min each on PRO 6000):
+#   python -m saeselect tuned-lens --config configs/extensions/tuned_lens.yaml --model configs/models/<m>.yaml --phase dev --out runs/a54-dev-<m>-01 --device cuda
+#   python -m saeselect tuned-lens --config configs/extensions/tuned_lens.yaml --phase test --frozen runs/a54-dev-<m>-01/frozen_protocol.json --out runs/a54-test-<m>-01 --device cuda
+seed: 20261128
+fit:
+  dataset: Salesforce/wikitext
+  dataset_config: wikitext-103-raw-v1
+  split: train
+  n_train_prompts: 900
+  n_val_prompts: 100
+  seq_len: 128
+  steps: 300
+  batch_tokens: 256
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  layers:
+    gemma3_12b_it: [12, 24, 31]
+    gemma3_12b_pt: [12, 24]
+    llama3_1_8b: [8, 16, 27]
+translators:
+  gemma3_12b_it: runs/tuned-lens-fit-gemma-it/translators.pt
+  gemma3_12b_pt: runs/tuned-lens-fit-gemma-base/translators.pt
+  llama3_1_8b: runs/tuned-lens-fit-llama/translators.pt
+ll_parity_max_abs_m1: 1.0e-2
+parity_swap_bound: true
+compare_selectors: [NORM, LL-OUT, JL-OUT, ATP, PATCH, ORACLE]
+toolkits:
+  no_gradient_tl:
+    base: [NORM, LL-OUT, TL-OUT]
+    with_jl: [NORM, LL-OUT, TL-OUT, JL-OUT]
+a49_results:
+  gemma3_12b_it: {dev: runs/midpoint-dev-gemma-it/results.zip, test: runs/midpoint-test-gemma-it/results.zip}
+  gemma3_12b_pt: {dev: runs/midpoint-dev-gemma-base/results.zip, test: runs/midpoint-test-gemma-base/results.zip}
+  llama3_1_8b: {dev: runs/midpoint-dev-llama/results.zip, test: runs/midpoint-test-llama/results.zip}
+holm_alpha: 0.05
+margin_alpha: 0.025
+tost_alpha: 0.05
+parents:
+  gemma3_12b_it:
+    - {key: gemma3_12b_it_r1r3, frozen: runs/selection-gemma-it-dev/frozen_protocol.json, dev_run: runs/selection-gemma-it-dev, test_run: runs/selection-gemma-it-test}
+    - {key: gemma3_12b_it_r5r6, frozen: runs/selection-new-tasks-gemma-it-dev/frozen_protocol.json, dev_run: runs/selection-new-tasks-gemma-it-dev, test_run: runs/selection-new-tasks-gemma-it-test}
+  gemma3_12b_pt:
+    - {key: gemma3_12b_pt_r1r3, frozen: runs/selection-gemma-base-dev/frozen_protocol.json, dev_run: runs/selection-gemma-base-dev, test_run: runs/selection-gemma-base-test}
+    - {key: gemma3_12b_pt_r5r6, frozen: runs/selection-new-tasks-gemma-base-dev/frozen_protocol.json, dev_run: runs/selection-new-tasks-gemma-base-dev, test_run: runs/selection-new-tasks-gemma-base-test}
+  llama3_1_8b:
+    - {key: llama3_1_8b_r1r3, frozen: runs/selection-llama-dev/frozen_protocol.json, dev_run: runs/selection-llama-dev, test_run: runs/selection-llama-test}
+    - {key: llama3_1_8b_r5, frozen: runs/selection-new-tasks-llama-dev/frozen_protocol.json, dev_run: runs/selection-new-tasks-llama-dev, test_run: runs/selection-new-tasks-llama-test}

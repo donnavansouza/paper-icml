@@ -1,0 +1,75 @@
+# dev-diagnostics (2026-11-28): Development-selection diagnostics for the toolkit contrasts of integrated-gradients, midpoint and portable-edit (post hoc, CPU).
+#   python -m saeselect dev-diagnostics --config configs/analysis/dev_diagnostics.yaml --out analysis/a51-01
+parents:
+  gemma3_12b_it_r1r3:
+    checkpoint: gemma3_12b_it
+    frozen: runs/selection-gemma-it-dev/frozen_protocol.json
+    dev_run: runs/selection-gemma-it-dev
+    test_run: runs/selection-gemma-it-test
+  gemma3_12b_it_r5r6:
+    checkpoint: gemma3_12b_it
+    frozen: runs/selection-new-tasks-gemma-it-dev/frozen_protocol.json
+    dev_run: runs/selection-new-tasks-gemma-it-dev
+    test_run: runs/selection-new-tasks-gemma-it-test
+  gemma3_12b_pt_r1r3:
+    checkpoint: gemma3_12b_pt
+    frozen: runs/selection-gemma-base-dev/frozen_protocol.json
+    dev_run: runs/selection-gemma-base-dev
+    test_run: runs/selection-gemma-base-test
+  gemma3_12b_pt_r5r6:
+    checkpoint: gemma3_12b_pt
+    frozen: runs/selection-new-tasks-gemma-base-dev/frozen_protocol.json
+    dev_run: runs/selection-new-tasks-gemma-base-dev
+    test_run: runs/selection-new-tasks-gemma-base-test
+  llama3_1_8b_r1r3:
+    checkpoint: llama3_1_8b
+    frozen: runs/selection-llama-dev/frozen_protocol.json
+    dev_run: runs/selection-llama-dev
+    test_run: runs/selection-llama-test
+  llama3_1_8b_r5:
+    checkpoint: llama3_1_8b
+    frozen: runs/selection-new-tasks-llama-dev/frozen_protocol.json
+    dev_run: runs/selection-new-tasks-llama-dev
+    test_run: runs/selection-new-tasks-llama-test
+
+suites:
+  a47:
+    endpoint: F
+    signal_field: ig
+    signal_name: IG
+    toolkits:
+      with_ig:
+        base: [NORM, ATP, IG]
+        with_jl: [NORM, ATP, IG, JL-OUT]
+    runs:
+      gemma3_12b_it: {dev: runs/integrated-gradients-dev-gemma-it, test: runs/integrated-gradients-test-gemma-it}
+      gemma3_12b_pt: {dev: runs/integrated-gradients-dev-gemma-base, test: runs/integrated-gradients-test-gemma-base}
+      llama3_1_8b: {dev: runs/integrated-gradients-dev-llama, test: runs/integrated-gradients-test-llama}
+  a49:
+    endpoint: F
+    signal_field: mid
+    signal_name: MID
+    toolkits:
+      one_gradient:
+        base: [NORM, ATP, MID]
+        with_jl: [NORM, ATP, MID, JL-OUT]
+      no_gradient:
+        base: [NORM, LL-OUT]
+        with_jl: [NORM, LL-OUT, JL-OUT]
+    runs:
+      gemma3_12b_it: {dev: runs/midpoint-dev-gemma-it, test: runs/midpoint-test-gemma-it}
+      gemma3_12b_pt: {dev: runs/midpoint-dev-gemma-base, test: runs/midpoint-test-gemma-base}
+      llama3_1_8b: {dev: runs/midpoint-dev-llama, test: runs/midpoint-test-llama}
+  a50:
+    endpoint: G
+    toolkits:
+      one_gradient:
+        base: [NORM, ATP, MID]
+        with_jl: [NORM, ATP, MID, JL-OUT]
+      no_gradient:
+        base: [NORM, LL-OUT]
+        with_jl: [NORM, LL-OUT, JL-OUT]
+    runs:
+      gemma3_12b_it: {dev: runs/portable-edit-dev-gemma-it, test: runs/portable-edit-test-gemma-it}
+      gemma3_12b_pt: {dev: runs/portable-edit-dev-gemma-base, test: runs/portable-edit-test-gemma-base}
+      llama3_1_8b: {dev: runs/portable-edit-dev-llama, test: runs/portable-edit-test-llama}

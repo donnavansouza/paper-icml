@@ -1,0 +1,241 @@
+# compositional (2026-11-28): Prospective compositional & reasoning benchmark (R7 IOI + R8 Numerical Comparison) (README.md).
+#   python -m saeselect compositional --config configs/extensions/compositional.yaml --model configs/models/<m>.yaml --phase dev --out runs/a55-dev-<m>-01 --device cuda
+#   python -m saeselect compositional --config configs/extensions/compositional.yaml --phase test --frozen runs/a55-dev-<m>-01/frozen_protocol.json --out runs/a55-test-<m>-01 --device cuda
+seed: 20261128
+n_dev_pairs: 12
+n_test_pairs: 40
+k_grid: [1, 2, 4, 8, 16, 32]
+ig_steps: 16
+m2_min_full_gain: 1.0
+format_gate:
+  min_answerable_share: 0.80
+  min_median_answer_mass: 0.80
+eligibility:
+  min_median_r_full: 0.50
+analysis:
+  sesoi: {M1: 0.05, M2: 0.05}
+  bootstrap: {n_resamples: 10000, level: 0.95, tost_level: 0.90}
+  holm_alpha: 0.05
+  margin_alpha: 0.025
+  tost_alpha: 0.05
+stage0_runs:
+  gemma3_12b_it: runs/inventory-gemma-it
+  gemma3_12b_pt: runs/inventory-gemma-base
+  llama3_1_8b: runs/inventory-llama
+translators:
+  gemma3_12b_it: runs/tuned-lens-fit-gemma-it/translators.pt
+  gemma3_12b_pt: runs/tuned-lens-fit-gemma-base/translators.pt
+  llama3_1_8b: runs/tuned-lens-fit-llama/translators.pt
+toolkits:
+  one_gradient:
+    base: [NORM, ATP, MID]
+    with_jl: [NORM, ATP, MID, JL-OUT]
+  no_gradient:
+    base: [NORM, LL-OUT, TL-OUT]
+    with_jl: [NORM, LL-OUT, TL-OUT, JL-OUT]
+# 130 common English first names (filtered per tokenizer to single-token leading-space names; Tom and Sam reserved as R8 exemplars)
+names:
+  - Mary
+  - John
+  - Anna
+  - Paul
+  - Lisa
+  - Mark
+  - Sara
+  - Alex
+  - Kate
+  - Eric
+  - Emma
+  - Luke
+  - Lucy
+  - Ryan
+  - Jane
+  - Adam
+  - Rose
+  - Jack
+  - Beth
+  - Carl
+  - Nora
+  - Sean
+  - Vera
+  - Owen
+  - Maya
+  - Neil
+  - Ruth
+  - Liam
+  - Nina
+  - Evan
+  - Cora
+  - Alan
+  - Iris
+  - Dean
+  - Lena
+  - Kyle
+  - Jade
+  - Joel
+  - Leah
+  - Ross
+  - Tina
+  - Cole
+  - Gina
+  - Wade
+  - Rita
+  - Reid
+  - Tara
+  - Seth
+  - Dawn
+  - Chad
+  - Erin
+  - Drew
+  - Anne
+  - Kurt
+  - Joan
+  - Todd
+  - Gail
+  - Brad
+  - Lois
+  - Greg
+  - Jean
+  - Gary
+  - Ellen
+  - Peter
+  - Helen
+  - David
+  - Sarah
+  - James
+  - Laura
+  - Kevin
+  - Julia
+  - Brian
+  - Grace
+  - Scott
+  - Emily
+  - Jason
+  - Alice
+  - Frank
+  - Clara
+  - Henry
+  - Diana
+  - Roger
+  - Fiona
+  - Keith
+  - Holly
+  - Bruce
+  - Naomi
+  - Craig
+  - Wendy
+  - Steve
+  - Megan
+  - Chris
+  - Chloe
+  - Simon
+  - Molly
+  - Ralph
+  - Olive
+  - Grant
+  - Penny
+  - Wayne
+  - Sonia
+  - Clark
+  - Tessa
+  - Derek
+  - Hazel
+  - Harry
+  - Sadie
+  - Louis
+  - Amber
+  - Oscar
+  - Cindy
+  - Larry
+  - Maria
+  - Jerry
+  - Paula
+  - Terry
+  - Joyce
+  - Barry
+  - Marie
+  - Tyler
+  - Carol
+  - Mason
+  - Donna
+  - Blake
+  - Janet
+  - Floyd
+  - Susan
+  - Lloyd
+  - Karen
+  - Brent
+  - Linda
+# Distinct 2-digit number pairs [low, high] with high - low >= 12 for R8
+number_pairs:
+  - [18, 34]
+  - [21, 39]
+  - [24, 41]
+  - [27, 45]
+  - [29, 47]
+  - [31, 49]
+  - [33, 52]
+  - [35, 54]
+  - [36, 57]
+  - [38, 59]
+  - [41, 62]
+  - [43, 65]
+  - [44, 67]
+  - [46, 68]
+  - [48, 71]
+  - [51, 73]
+  - [52, 74]
+  - [53, 76]
+  - [55, 78]
+  - [56, 79]
+  - [58, 81]
+  - [61, 83]
+  - [62, 84]
+  - [63, 86]
+  - [64, 87]
+  - [66, 89]
+  - [67, 91]
+  - [69, 92]
+  - [71, 93]
+  - [72, 94]
+  - [73, 95]
+  - [74, 96]
+  - [75, 97]
+  - [76, 98]
+  - [19, 36]
+  - [22, 43]
+  - [25, 44]
+  - [28, 46]
+  - [32, 51]
+  - [34, 53]
+  - [37, 56]
+  - [39, 58]
+  - [42, 63]
+  - [45, 66]
+  - [47, 69]
+  - [49, 72]
+  - [54, 75]
+  - [57, 77]
+  - [59, 82]
+  - [65, 85]
+  - [68, 88]
+  - [70, 90]
+  - [15, 32]
+  - [17, 35]
+  - [23, 42]
+  - [26, 48]
+  - [30, 50]
+  - [40, 60]
+  - [50, 70]
+  - [60, 80]
+tasks:
+  R7_ioi:
+    templates:
+      T1: "When {A} and {B} went to the store, {S2} gave a drink to"
+      T2: "After {A} and {B} arrived at the park, {S2} handed a book to"
+      T3: "While {A} and {B} were at the cafe, {S2} passed a note to"
+  R8_num_comp:
+    templates:
+      T1: "Tom is 45 years old and Sam is 31 years old. Who is older? Answer: Tom\n{A} is {n1} years old and {B} is {n2} years old. Who is older? Answer:"
+      T2: "In the game, Tom scored 64 points and Sam scored 48 points. The higher scorer was Tom.\nIn the game, {A} scored {n1} points and {B} scored {n2} points. The higher scorer was"
+      T3: "Q: Tom spent 82 dollars and Sam spent 55 dollars. Who spent more?\nA: Tom\n\nQ: {A} spent {n1} dollars and {B} spent {n2} dollars. Who spent more?\nA:"

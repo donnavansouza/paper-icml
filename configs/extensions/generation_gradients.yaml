@@ -1,0 +1,36 @@
+# generation-gradients (2026-11-28): Extend generation greedy generation check to IG (integrated-gradients) and MID (midpoint) (docs/generation-gradients.md). Descriptive.
+# One dev pass, freeze, and one test per checkpoint (~10-15 min total across all 3 checkpoints on PRO 6000):
+#   python -m saeselect generate --config configs/extensions/generation_gradients.yaml --model configs/models/<model>.yaml --phase dev --out runs/a53-dev-<m>-01 --device cuda
+#   python -m saeselect generate --config configs/extensions/generation_gradients.yaml --phase test --frozen runs/a53-dev-<m>-01/frozen_protocol.json --out runs/a53-test-<m>-01 --device cuda
+seed: 20261023
+subset_seed: 20261029  # identical 40-pair subset as greedy-reference and generation
+n_pairs: 40
+max_new_tokens: 8
+include_references: false  # clean and FULL already measured in generation on the exact same trials
+selectors: [IG, MID]
+external_selectors:
+  IG:
+    field: ig
+    runs:
+      gemma3_12b_it: {dev: runs/integrated-gradients-dev-gemma-it/results.zip, test: runs/integrated-gradients-test-gemma-it/results.zip, parent: gemma3_12b_it_r1r3}
+      gemma3_12b_pt: {dev: runs/integrated-gradients-dev-gemma-base/results.zip, test: runs/integrated-gradients-test-gemma-base/results.zip, parent: gemma3_12b_pt_r1r3}
+      llama3_1_8b: {dev: runs/integrated-gradients-dev-llama/results.zip, test: runs/integrated-gradients-test-llama/results.zip, parent: llama3_1_8b_r1r3}
+  MID:
+    field: mid
+    runs:
+      gemma3_12b_it: {dev: runs/midpoint-dev-gemma-it/results.zip, test: runs/midpoint-test-gemma-it/results.zip, parent: gemma3_12b_it_r1r3}
+      gemma3_12b_pt: {dev: runs/midpoint-dev-gemma-base/results.zip, test: runs/midpoint-test-gemma-base/results.zip, parent: gemma3_12b_pt_r1r3}
+      llama3_1_8b: {dev: runs/midpoint-dev-llama/results.zip, test: runs/midpoint-test-llama/results.zip, parent: llama3_1_8b_r1r3}
+parents:
+  gemma3_12b_it:
+    frozen: runs/selection-gemma-it-dev/frozen_protocol.json
+    dev_run: runs/selection-gemma-it-dev
+    test_run: runs/selection-gemma-it-test
+  llama3_1_8b:
+    frozen: runs/selection-llama-dev/frozen_protocol.json
+    dev_run: runs/selection-llama-dev
+    test_run: runs/selection-llama-test
+  gemma3_12b_pt:
+    frozen: runs/selection-gemma-base-dev/frozen_protocol.json
+    dev_run: runs/selection-gemma-base-dev
+    test_run: runs/selection-gemma-base-test

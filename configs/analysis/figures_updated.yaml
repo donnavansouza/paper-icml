@@ -1,0 +1,38 @@
+# Paper A updated appendix figures including IG (integrated-gradients) and MID (midpoint) (descriptive; jsel.analysis.figures). CPU, ~2-3 min:
+#   python -m saeselect figures --config configs/analysis/figures_updated.yaml --out analysis/figures-a-06
+paper: A
+seed: 20261005
+holm_alpha: 0.05
+models:
+  gemma3_12b_it:
+    label: Gemma 3 12B-IT
+    run: runs/selection-gemma-it-test
+    frozen: runs/selection-gemma-it-dev/frozen_protocol.json
+    augment:
+      IG: {zip: runs/integrated-gradients-test-gemma-it/results.zip, parent: gemma3_12b_it_r1r3, field: ig}
+      MID: {zip: runs/midpoint-test-gemma-it/results.zip, parent: gemma3_12b_it_r1r3, field: mid}
+  llama3_1_8b:
+    label: Llama 3.1 8B base
+    run: runs/selection-llama-test
+    frozen: runs/selection-llama-dev/frozen_protocol.json
+    augment:
+      IG: {zip: runs/integrated-gradients-test-llama/results.zip, parent: llama3_1_8b_r1r3, field: ig}
+      MID: {zip: runs/midpoint-test-llama/results.zip, parent: llama3_1_8b_r1r3, field: mid}
+  gemma3_12b_pt:
+    label: Gemma 3 12B base
+    run: runs/selection-gemma-base-test
+    frozen: runs/selection-gemma-base-dev/frozen_protocol.json
+    augment:
+      IG: {zip: runs/integrated-gradients-test-gemma-base/results.zip, parent: gemma3_12b_pt_r1r3, field: ig}
+      MID: {zip: runs/midpoint-test-gemma-base/results.zip, parent: gemma3_12b_pt_r1r3, field: mid}
+figures:
+  fk:
+    models: [gemma3_12b_it, llama3_1_8b, gemma3_12b_pt]
+  dissociation:
+    models: [gemma3_12b_it, llama3_1_8b, gemma3_12b_pt]
+    signals: [ASSOC, NORM, LL-OUT, JL-OUT, ATP, ATP@in, MID, IG, PATCH, KAPPA, JSPACE, ORACLE]
+  superadditivity:
+    models: [gemma3_12b_it, gemma3_12b_pt]
+    cell: 12/concept
+    k: 32
+    selectors: [ORACLE, NORM, JL-OUT, MID, IG]

@@ -39,6 +39,11 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "gradient-location": ("saeselect.stages.gradient_location", "run"),
     "midpoint": ("saeselect.stages.midpoint", "run"),
     "portable-edit": ("saeselect.stages.portable_edit", "run"),
+    "mechanism": ("saeselect.stages.mechanism", "run"),
+    "fit-tuned-lens": ("saeselect.stages.tuned_lens", "run_fit"),
+    "tuned-lens": ("saeselect.stages.tuned_lens", "run"),
+    "compositional": ("saeselect.stages.compositional", "run"),
+    "dev-diagnostics": ("saeselect.analysis.dev_diagnostics", "run"),
     "figures": ("saeselect.analysis.figures", "run"),
 }
 

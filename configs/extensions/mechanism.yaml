@@ -1,0 +1,27 @@
+# path-mechanism (2026-11-28): Unified diagnostic for the gradient-location hump and non-additive remainder N_k (README.md).
+# Descriptive, GPU (~4-6 min total across all 3 checkpoints on PRO 6000):
+#   python -m saeselect mechanism --config configs/extensions/mechanism.yaml --out runs/mechanism --device cuda
+subset_seed: 20261029  # greedy-reference / generation 40-pair subset rule
+n_pairs: 40            # 40 pairs x 2 directions = 80 trials per checkpoint
+n_steps: 16            # 17 path points alpha = 0, 1/16, ..., 1
+set_alphas: [0.25, 0.5, 0.75, 1.0]
+selectors: [NORM, LL-OUT, JL-OUT, ATP, MID, IG, ORACLE]
+targets:
+  - key: gemma3_12b_it_r1r3
+    cell: 12/concept
+    frozen: runs/selection-gemma-it-dev/frozen_protocol.json
+    test_run: runs/selection-gemma-it-test
+    ig_run: runs/integrated-gradients-test-gemma-it/results.zip
+    mid_run: runs/midpoint-test-gemma-it/results.zip
+  - key: gemma3_12b_pt_r1r3
+    cell: 12/concept
+    frozen: runs/selection-gemma-base-dev/frozen_protocol.json
+    test_run: runs/selection-gemma-base-test
+    ig_run: runs/integrated-gradients-test-gemma-base/results.zip
+    mid_run: runs/midpoint-test-gemma-base/results.zip
+  - key: llama3_1_8b_r1r3
+    cell: 8/concept
+    frozen: runs/selection-llama-dev/frozen_protocol.json
+    test_run: runs/selection-llama-test
+    ig_run: runs/integrated-gradients-test-llama/results.zip
+    mid_run: runs/midpoint-test-llama/results.zip

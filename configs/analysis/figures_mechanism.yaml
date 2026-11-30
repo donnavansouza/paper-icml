@@ -1,0 +1,14 @@
+# Paper A path-mechanism mechanism figure (descriptive; jsel.analysis.figures): 1D full-patch S-curve F(alpha) and normalized
+# directional derivative along the source-to-donor path, from runs/mechanism/report.json. CPU, ~5 s:
+#   python -m saeselect figures --config configs/analysis/figures_mechanism.yaml --out analysis/figures-mechanism
+paper: A
+seed: 20261128
+holm_alpha: 0.05
+models: {}
+figures:
+  mechanism:
+    report: runs/mechanism/report.json
+    runs:
+      gemma3_12b_it_r1r3: Gemma-IT, 12/concept
+      gemma3_12b_pt_r1r3: Gemma base, 12/concept
+      llama3_1_8b_r1r3: Llama, 8/concept
