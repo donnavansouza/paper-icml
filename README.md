@@ -79,6 +79,8 @@ Commands take the form `python -m saeselect <command> --config <file> --out <dir
    | `generate` | `extensions/generation_gradients.yaml` | Greedy generation check extended to IG and the midpoint gradient |
    | `fit-tuned-lens`, `tuned-lens` | `extensions/tuned_lens.yaml` | Fit per-layer affine tuned lenses on Wikitext-103 and evaluate `TL-OUT` per checkpoint |
    | `compositional` | `extensions/compositional.yaml` | Prospective compositional and reasoning benchmark (R7 indirect object identification, R8 numerical comparison) |
+   | `offtarget-gradients` | `extensions/diagnostics_ext.yaml` | Forward-only off-target collateral KL (`O1`–`O3`) for `MID` and `IG` alongside `NORM`, `JL-OUT`, `ATP`, `ORACLE` |
+   | `compositional-mechanism` | `extensions/diagnostics_ext.yaml` | Compositional 1D path geometry, gradient alignment, and sparse-set trajectories at the shallowest R7/R8 concept cells |
 
 6. Analyses of the stored test runs (CPU):
 

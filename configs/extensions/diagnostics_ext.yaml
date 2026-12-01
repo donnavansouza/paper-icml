@@ -1,0 +1,53 @@
+# Off-target O1-O3 for MID/IG and compositional path geometry + sparse-set trajectories.
+#   python -m saeselect offtarget-gradients --config configs/extensions/diagnostics_ext.yaml --out runs/offtarget-gradients --device cuda
+#   python -m saeselect compositional-mechanism --config configs/extensions/diagnostics_ext.yaml --out runs/compositional-mechanism --device cuda
+seed: 20261201
+n_pairs: 40
+n_steps: 16
+set_alphas: [0.0, 0.25, 0.5, 0.75, 1.0]
+bootstrap_resamples: 10000
+offtarget_selectors: [NORM, JL-OUT, ATP, MID, IG, ORACLE]
+comp_selectors: [MID, IG, ATP, JL-OUT]
+
+offtarget_targets:
+  - key: gemma3_12b_it_r1r3
+    parent: runs/selection-gemma-it-test
+    frozen: runs/selection-gemma-it-dev/frozen_protocol.json
+    ig_zip: runs/integrated-gradients-test-gemma-it/results.zip
+    mid_zip: runs/midpoint-test-gemma-it/results.zip
+  - key: gemma3_12b_pt_r1r3
+    parent: runs/selection-gemma-base-test
+    frozen: runs/selection-gemma-base-dev/frozen_protocol.json
+    ig_zip: runs/integrated-gradients-test-gemma-base/results.zip
+    mid_zip: runs/midpoint-test-gemma-base/results.zip
+  - key: llama3_1_8b_r1r3
+    parent: runs/selection-llama-test
+    frozen: runs/selection-llama-dev/frozen_protocol.json
+    ig_zip: runs/integrated-gradients-test-llama/results.zip
+    mid_zip: runs/midpoint-test-llama/results.zip
+
+comp_targets:
+  - key: gemma3_12b_it_R7
+    model: configs/models/gemma3_12b_it.yaml
+    comp_frozen: runs/compositional-dev-gemma-it/frozen_protocol.json
+    comp_test: runs/compositional-test-gemma-it
+    relation: R7_ioi
+    cell: 12/concept
+  - key: gemma3_12b_it_R8
+    model: configs/models/gemma3_12b_it.yaml
+    comp_frozen: runs/compositional-dev-gemma-it/frozen_protocol.json
+    comp_test: runs/compositional-test-gemma-it
+    relation: R8_num_comp
+    cell: 12/concept
+  - key: gemma3_12b_pt_R8
+    model: configs/models/gemma3_12b_pt.yaml
+    comp_frozen: runs/compositional-dev-gemma-base/frozen_protocol.json
+    comp_test: runs/compositional-test-gemma-base
+    relation: R8_num_comp
+    cell: 12/concept
+  - key: llama3_1_8b_R8
+    model: configs/models/llama3_1_8b.yaml
+    comp_frozen: runs/compositional-dev-llama/frozen_protocol.json
+    comp_test: runs/compositional-test-llama
+    relation: R8_num_comp
+    cell: 8/concept

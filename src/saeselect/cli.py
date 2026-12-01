@@ -43,6 +43,8 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "fit-tuned-lens": ("saeselect.stages.tuned_lens", "run_fit"),
     "tuned-lens": ("saeselect.stages.tuned_lens", "run"),
     "compositional": ("saeselect.stages.compositional", "run"),
+    "offtarget-gradients": ("saeselect.stages.diagnostics_ext", "run_offtarget"),
+    "compositional-mechanism": ("saeselect.stages.diagnostics_ext", "run_comp_mech"),
     "dev-diagnostics": ("saeselect.analysis.dev_diagnostics", "run"),
     "figures": ("saeselect.analysis.figures", "run"),
 }
